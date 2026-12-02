@@ -1,35 +1,54 @@
 package fr.lucas.particle_project.view;
 
-import fr.lucas.particle_project.model.Particle;
-import fr.lucas.particle_project.model.ParticleCreation;
+import fr.lucas.particle_project.model.Simulation;
+import javafx.animation.AnimationTimer;
 import javafx.application.Application;
+import javafx.application.Platform;
 import javafx.geometry.Rectangle2D;
 import javafx.scene.Scene;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyCombination;
 import javafx.scene.layout.Pane;
 import javafx.scene.paint.Color;
-import javafx.scene.shape.Circle;
 import javafx.stage.Screen;
 import javafx.stage.Stage;
 
+/** Fenêtre plein écran : crée le modèle, l'anime à chaque image et transmet les touches. */
 public class Main extends Application {
+    private static final double NANOS_PER_SECOND = 1e9;
+
     @Override
-    public void start(Stage primaryStage) throws Exception {
-        // 1. Le conteneur : un Pane vide, sans mise en page automatique.
-        //    C'est dans lui qu'on ajoutera plus tard ce qu'il faut dessiner.
-        Pane root = new Pane();
+    public void start(Stage stage) {
         Rectangle2D bounds = Screen.getPrimary().getBounds();
-        ParticleCreation creation = new ParticleCreation(bounds.getWidth(), bounds.getHeight());
+        Simulation simulation = Simulation.withRandomParticles(bounds.getWidth(), bounds.getHeight());
+        ParticleRenderer renderer = new ParticleRenderer(bounds.getWidth(), bounds.getHeight());
 
-        for (Particle p : creation.getListOfParticles()) {
-            root.getChildren().add(new Circle(p.getX(), p.getY(), Particle.RADIUS, Color.rgb(p.getR(), p.getG(), p.getB())));
-        }
-        // 2. La scène : elle contient le Pane, et la couleur passée en second
-        //    argument remplit tout le fond de la fenêtre.
-        Scene scene = new Scene(root, Color.BLACK);
+        Scene scene = new Scene(new Pane(renderer.getCanvas()), Color.BLACK);
+        scene.setOnKeyPressed(event -> {
+            if (event.getCode() == KeyCode.SPACE) {
+                simulation.togglePause();
+            } else if (event.getCode() == KeyCode.ESCAPE) {
+                Platform.exit();
+            }
+        });
 
-        // 3. La fenêtre (Stage) : on lui donne la scène, on passe en plein écran, on l'affiche.
-        primaryStage.setScene(scene);
-        primaryStage.setFullScreen(true);
-        primaryStage.show();
+        new AnimationTimer() {
+            private long previousNanos = -1;
+
+            @Override
+            public void handle(long nowNanos) {
+                if (previousNanos >= 0) {
+                    simulation.step((nowNanos - previousNanos) / NANOS_PER_SECOND);
+                }
+                previousNanos = nowNanos;
+                renderer.draw(simulation.getParticles());
+            }
+        }.start();
+
+        stage.setScene(scene);
+        stage.setFullScreenExitHint("");
+        stage.setFullScreenExitKeyCombination(KeyCombination.NO_MATCH);
+        stage.setFullScreen(true);
+        stage.show();
     }
 }
